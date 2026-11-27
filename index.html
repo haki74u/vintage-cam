@@ -60,7 +60,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
 .ov{display:none}
 body.live{overflow:hidden}
 body.live .vf{position:fixed;inset:0;z-index:50;border-radius:0;padding:0;box-shadow:none;background:#000}
-body.live .screen{position:absolute;inset:0;border-radius:0;align-items:center;touch-action:pan-y}
+body.live .screen{position:absolute;inset:0;border-radius:0;align-items:center;touch-action:none;-webkit-user-select:none;user-select:none}
 body.live canvas#cv{width:100%;height:100%;max-height:none;object-fit:contain}
 body.live .hud,body.live .bar{display:none}
 body.live .ov{display:block;position:absolute;inset:0;pointer-events:none;color:#fff}
@@ -91,6 +91,9 @@ body.live .ov{display:block;position:absolute;inset:0;pointer-events:none;color:
 .review{position:absolute;inset:0;z-index:3;background:#000;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 18px)}
 .review video{width:100%;max-height:70dvh;object-fit:contain;background:#000;border-radius:12px}
 .rbtn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.zrow{display:flex;justify-content:center;padding:0 0 8px}
+.zpill{width:44px;height:44px;min-height:0;padding:0;border-radius:50%;background:#0008;border:1px solid #fff3;color:#ffd23a;font:700 13px/1 Archivo,sans-serif;transition:transform .15s}
+.zpill.big{transform:scale(1.35)}
 .modes{display:flex;justify-content:center;gap:4px;padding:0 0 10px}
 .modes button{min-height:34px;padding:4px 14px;border-radius:999px;background:transparent;border:0;color:#fffa;font:600 13px/1 Archivo,sans-serif;letter-spacing:.06em}
 .modes button[aria-pressed=true]{color:#ffd23a}
@@ -120,6 +123,7 @@ body.photo #shutter i{background:#fff}
           <div class="toast" id="toast" aria-live="polite"></div><div class="flash" id="flash"></div>
           <div class="bot">
             <div class="ostrip" id="ostrip"></div>
+            <div class="zrow"><button class="zpill" id="zpill" aria-label="Zoom, tap to switch">1×</button></div>
             <div class="modes" id="modes"><button data-m="video" aria-pressed="true">VIDEO</button><button data-m="photo" aria-pressed="false">PHOTO</button></div>
             <div class="ctl"><button class="pill" id="gear" aria-expanded="false">Settings</button><button id="shutter" aria-label="Record"><i></i></button><button class="pill" id="dateQ" aria-pressed="false">Date</button></div>
           </div>
@@ -191,7 +195,7 @@ const LOOKS=[
 ];
 const $=id=>document.getElementById(id);
 const cv=$('cv'),vid=$('vid'),src=document.createElement('canvas'),sx=src.getContext('2d');
-let mode='video',img=null,micOK=false,isLive=false,facing='environment',recT0=0,look=0,aspect='orig',W=960,H=720,hasVid=false,exporting=false,lastUpd=-1,qt=0,rec=null,discard=false,resBlob=null,resExt='mp4',actx=null,aNode=null,aDest=null,downloads=null;
+let zoom=1,zMin=1,zMax=5,zHW=null,zTrack=null,zBusy=false,zWant=1,zT=0,mode='video',img=null,micOK=false,isLive=false,facing='environment',recT0=0,look=0,aspect='orig',W=960,H=720,hasVid=false,exporting=false,lastUpd=-1,qt=0,rec=null,discard=false,resBlob=null,resExt='mp4',actx=null,aNode=null,aDest=null,downloads=null;
 const st={amt:.85,grn:.55,vig:.6};
 
 $('strip').innerHTML=LOOKS.map((l,i)=>`<button class="stock" data-i="${i}" aria-pressed="${i===0}"><span class="sw" style="background:${l.sw}"></span><b>${l.n}</b><small>${l.e}</small></button>`).join('');
@@ -302,7 +306,7 @@ function demo(t){const g=sx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#120
  sx.rotate(-.45);sx.beginPath();sx.ellipse(-40*s,-200*s,95*s,62*s,0,0,7);sx.fill();sx.fillRect(40*s,-212*s,230*s,22*s);sx.restore();
  sx.fillRect(cx+160*s,fy-360*s,8*s,360*s);sx.fillRect(cx+130*s,fy-366*s,40*s,12*s);}
 function cover(el){el=el||vid;const vw=el.videoWidth||el.naturalWidth,vh=el.videoHeight||el.naturalHeight,a=W/H,va=vw/vh;let w=vw,h=vh,x=0,y=0;
- if(va>a){w=vh*a;x=(vw-w)/2;}else{h=vw/a;y=(vh-h)/2;}if(isLive&&facing==='user'){sx.save();sx.translate(W,0);sx.scale(-1,1);sx.drawImage(el,x,y,w,h,0,0,W,H);sx.restore();}else sx.drawImage(el,x,y,w,h,0,0,W,H);}
+ if(va>a){w=vh*a;x=(vw-w)/2;}else{h=vw/a;y=(vh-h)/2;}if(isLive&&!zHW&&zoom>1){const cx=x+w/2,cy=y+h/2;w/=zoom;h/=zoom;x=cx-w/2;y=cy-h/2;}if(isLive&&facing==='user'){sx.save();sx.translate(W,0);sx.scale(-1,1);sx.drawImage(el,x,y,w,h,0,0,W,H);sx.restore();}else sx.drawImage(el,x,y,w,h,0,0,W,H);}
 function stamp(){const f=Math.round(H*.065);sx.font=`${f}px VT323, monospace`;sx.fillStyle='#fff';sx.shadowColor='#000a';sx.shadowBlur=f*.15;
  const m=f*.6,d=new Date(),mo=d.toLocaleString('en-US',{month:'short'}).toUpperCase();
  const secs=(hasVid?vid.currentTime:performance.now()/1000)+21*3600+41*60,hh=Math.floor(secs/3600)%24,mm=Math.floor(secs/60)%60,ss=Math.floor(secs)%60;
@@ -352,6 +356,7 @@ async function startLive(){if(exporting)return;const m=$('msg');m.textContent='O
  if(url){URL.revokeObjectURL(url);url=null;}vid.removeAttribute('src');vid.onerror=null;vid.srcObject=live;vid.muted=true;vid.loop=false;isLive=true;
  vid.onloadedmetadata=()=>{hasVid=true;size();};await vid.play().catch(()=>{});if(vid.videoWidth){hasVid=true;size();}
  $('flip').hidden=false;enterFull();$('dev').disabled=false;$('dev').textContent='● Record';$('hudR').textContent='LIVE';
+ initZoom();
  micOK=live.getAudioTracks().some(t=>t.readyState==='live');idle();if(!micOK)setTimeout(()=>toast({n:'No mic',e:'Allow Microphone: Settings › Apps › Safari'}),1300);
  m.textContent=micOK?'Live. Pick a stock and hit Record — your mic is on.':'Live, but without mic access — recordings will be silent.';}
 $('live').addEventListener('click',startLive);
@@ -369,12 +374,32 @@ $('gear').addEventListener('click',()=>sheet(!$('sheet').classList.contains('ope
 $('sheetDone').addEventListener('click',()=>sheet(false));
 $('dateQ').addEventListener('click',()=>{$('stamp').checked=!$('stamp').checked;syncDate();});
 $('stamp').addEventListener('change',syncDate);
-{let x0=null,y0=0;const sc=document.querySelector('.screen');
- sc.addEventListener('pointerdown',e=>{if(!document.body.classList.contains('live'))return;x0=e.clientX;y0=e.clientY;});
- sc.addEventListener('pointerup',e=>{if(x0===null)return;const dx=e.clientX-x0,dy=e.clientY-y0;x0=null;
+/* ---------- zoom: pinch, tap pill, ctrl+wheel ---------- */
+function initZoom(){zTrack=live&&live.getVideoTracks()[0];zHW=null;zMin=1;zMax=5;
+ try{const c=zTrack&&zTrack.getCapabilities&&zTrack.getCapabilities();if(c&&c.zoom&&c.zoom.max>1){zHW=c.zoom;zMin=Math.max(c.zoom.min||1,.5);zMax=Math.min(c.zoom.max,15);}}catch(e){}
+ zoom=1;zWant=1;if(zHW)applyHW();showZoom(false);}
+function applyHW(){if(!zHW||!zTrack||zBusy)return;zBusy=true;const t=zWant;
+ zTrack.applyConstraints({advanced:[{zoom:t}]}).catch(()=>{zHW=null;zMin=1;zMax=5;}).finally(()=>{zBusy=false;if(zHW&&zWant!==t)applyHW();});}
+function zlabel(z){return (z<1?z.toFixed(1).replace(/^0/,''):z<10?(Math.round(z*10)/10).toString():Math.round(z).toString())+'×';}
+function showZoom(big){const p=$('zpill');p.textContent=zlabel(zoom);p.classList.toggle('big',big);clearTimeout(zT);if(big)zT=setTimeout(()=>p.classList.remove('big'),700);}
+function setZoom(z){zoom=Math.min(zMax,Math.max(zMin,z));if(zHW){zWant=zoom;applyHW();}showZoom(true);}
+$('zpill').addEventListener('click',()=>{const stops=[zMin<1?zMin:null,1,2,3,5].filter(v=>v!==null&&v<=zMax+.01);
+ const nx=stops.find(v=>v>zoom+.05);setZoom(nx===undefined?stops[0]:nx);});
+{const sc=document.querySelector('.screen'),pts=new Map();let x0=null,y0=0,pinch=false,d0=1,z0=1;
+ const dist=()=>{const[a,b]=[...pts.values()];return Math.hypot(a.x-b.x,a.y-b.y)||1;};
+ sc.addEventListener('pointerdown',e=>{if(!document.body.classList.contains('live'))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pts.size===2&&isLive){pinch=true;x0=null;d0=dist();z0=zoom;}else if(pts.size===1){x0=e.clientX;y0=e.clientY;}});
+ sc.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pinch&&pts.size===2){e.preventDefault();setZoom(z0*dist()/d0);}},{passive:false});
+ const end=e=>{const had=pts.delete(e.pointerId);if(!had)return;
+  if(pinch){if(pts.size===0)pinch=false;return;}
+  if(x0===null||e.type==='pointercancel'){x0=null;return;}
+  const dx=e.clientX-x0,dy=e.clientY-y0;x0=null;
   if($('sheet').classList.contains('open')){sheet(false);return;}
-  if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy))setLook(look+(dx<0?1:-1));});
- sc.addEventListener('pointercancel',()=>{x0=null;});}
+  if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy))setLook(look+(dx<0?1:-1));};
+ sc.addEventListener('pointerup',end);sc.addEventListener('pointercancel',end);
+ sc.addEventListener('wheel',e=>{if(!isLive||!e.ctrlKey)return;e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*.01));},{passive:false});
+ for(const ev of ['gesturestart','gesturechange'])document.addEventListener(ev,e=>{if(document.body.classList.contains('live'))e.preventDefault();},{passive:false});}
 document.addEventListener('keydown',e=>{if(!document.body.classList.contains('live')||e.target.closest('input'))return;
  if(e.key==='ArrowRight')setLook(look+1);else if(e.key==='ArrowLeft')setLook(look-1);else if(e.key==='Escape'){if($('sheet').classList.contains('open'))sheet(false);else exitFull();}});
 $('flip').addEventListener('click',()=>{if(exporting)return;facing=facing==='environment'?'user':'environment';startLive();});
