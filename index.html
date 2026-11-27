@@ -172,12 +172,13 @@ body.live .ov{display:block;position:absolute;inset:0;pointer-events:none;color:
 <script>
 {
 const LOOKS=[
- {k:'super8',n:'Super 8',e:'Home movie, 1974',fps:18,sw:'linear-gradient(120deg,#5a2a0c,#d98a3a 55%,#ffd79a)'},
- {k:'vhs',n:'VHS',e:'Tour bus tape, 1989',fps:30,stamp:true,sw:'linear-gradient(120deg,#1b1460,#c43ba8 50%,#4fe3ff)'},
- {k:'koda',n:'70s Slide',e:'Saturated, 1971',fps:24,sw:'linear-gradient(120deg,#0e3b3a,#d9442b 55%,#ffc94a)'},
- {k:'silent',n:'Silent Film',e:'Nitrate B&W, 1925',fps:16,sw:'linear-gradient(120deg,#0d0d0d,#77706a 55%,#e8e0d2)'},
- {k:'glam',n:'Glam Glow',e:'Stage halation, 1973',fps:24,sw:'linear-gradient(120deg,#2a0b3a,#e0307a 55%,#ffd0e6)'},
- {k:'faded',n:'Faded Print',e:'Shoebox photo, 1982',fps:24,sw:'linear-gradient(120deg,#2d4a4a,#a7b9a6 55%,#f2e2c0)'}
+ {k:'homemovie',n:'Home Movie',e:'Faded summer reel, 1966',fps:18,s:6,sw:'linear-gradient(120deg,#2a1a28,#5f8a80 55%,#d8cfc2)'},
+ {k:'super8',s:0,n:'Super 8',e:'Home movie, 1974',fps:18,sw:'linear-gradient(120deg,#5a2a0c,#d98a3a 55%,#ffd79a)'},
+ {k:'vhs',s:1,n:'VHS',e:'Tour bus tape, 1989',fps:30,stamp:true,sw:'linear-gradient(120deg,#1b1460,#c43ba8 50%,#4fe3ff)'},
+ {k:'koda',s:2,n:'70s Slide',e:'Saturated, 1971',fps:24,sw:'linear-gradient(120deg,#0e3b3a,#d9442b 55%,#ffc94a)'},
+ {k:'silent',s:3,n:'Silent Film',e:'Nitrate B&W, 1925',fps:16,sw:'linear-gradient(120deg,#0d0d0d,#77706a 55%,#e8e0d2)'},
+ {k:'glam',s:4,n:'Glam Glow',e:'Stage halation, 1973',fps:24,sw:'linear-gradient(120deg,#2a0b3a,#e0307a 55%,#ffd0e6)'},
+ {k:'faded',s:5,n:'Faded Print',e:'Shoebox photo, 1982',fps:24,sw:'linear-gradient(120deg,#2d4a4a,#a7b9a6 55%,#f2e2c0)'}
 ];
 const $=id=>document.getElementById(id);
 const cv=$('cv'),vid=$('vid'),src=document.createElement('canvas'),sx=src.getContext('2d');
@@ -252,6 +253,16 @@ void main(){vec2 u=v;float fr=floor(tm*24.);vec3 o=S(v),c;float vg=.6,mask=1.,G=
  }else if(lk<4.5){ /* Glam stage: heavy halation, magenta bloom */
   c=soft(v,1.2)+halo(v,12.,.55)*vec3(2.4,.8,1.5)*1.5*amt+halo(v,5.,.7)*vec3(1.4,.6,.9);c=sat(c,1.15);c=mix(c,c*vec3(1.05,.9,1.08),.6);
   c+=vec3(.05,0,.06)*(1.-L(c));c=grain(c,G*.22,.5,1.4);vg=.7;
+ }else if(lk>5.5){ /* Home movie: faded 60s reversal film, telecined */
+  u+=(vec2(n(vec2(tm*3.,1.)),n(vec2(tm*3.,2.)))-.5)*vec2(.003,.006)*amt;
+  float k=max(r.x,r.y)/330.;vec3 b1=soft(u,k),b2=(S(u+vec2(2.2*k,0)/r)+S(u-vec2(2.2*k,0)/r)+S(u+vec2(0,2.2*k)/r)+S(u-vec2(0,2.2*k)/r))*.25;
+  c=mix(b1,b2,.45);c+=max(c-.7,0.)*.35;
+  c*=1.+(n(vec2(tm*2.,9.))-.5)*.09*amt;
+  c=sat(c,.42);c*=vec3(.95,1.01,1.02);float l=L(c);
+  c=mix(vec3(.10,.062,.092),vec3(.845,.82,.785),c);
+  c+=vec3(-.065,.05,.06)*(4.*l*(1.-l));c+=vec3(.02,-.015,.02)*(1.-l)*(1.-l);
+  vec2 mp=v*r/38.+vec2(fr*7.3,fr*3.1);c+=(vec3(n(mp),n(mp+19.),n(mp+41.))-.5)*.05*amt;
+  c=grain(c,G*.2,.7,2.);c=mix(c,vec3(.12,.08,.1),dust(u,fr,0.)*amt*.8);vg=.45;
  }else{ /* Faded C-print: cyan dye loss shifts to magenta */
   c=sat(S(v),.72)*vec3(1.07,.9,.96)+vec3(.04,.02,.05);c=mix(vec3(.13,.08,.11),vec3(.97,.91,.85),c);c=grain(c,G*.15,.4,1.2);vg=.5;
  }
@@ -295,7 +306,7 @@ function loop(now){const t=now/1000,L=LOOKS[look],cad=$('cad').checked,fps=cad?L
   if(hasVid&&vid.readyState>=2)cover();else if(!hasVid)demo(t);
   if($('stamp').checked)stamp();document.querySelector('.hud').style.visibility=$('stamp').checked?'hidden':'visible';
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);}
- gl.uniform2f(U.r,W,H);gl.uniform1f(U.tm,qt);gl.uniform1f(U.amt,st.amt);gl.uniform1f(U.grn,st.grn);gl.uniform1f(U.vig,st.vig);gl.uniform1f(U.lk,look);gl.uniform1i(U.tx,0);
+ gl.uniform2f(U.r,W,H);gl.uniform1f(U.tm,qt);gl.uniform1f(U.amt,st.amt);gl.uniform1f(U.grn,st.grn);gl.uniform1f(U.vig,st.vig);gl.uniform1f(U.lk,LOOKS[look].s);gl.uniform1i(U.tx,0);
  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
  if(exporting&&isLive)$('tTime').textContent=$('hudR').textContent=fmt((performance.now()-recT0)/1000);else if(exporting&&vid.duration)$('bar').style.width=(100*vid.currentTime/vid.duration).toFixed(1)+'%';
  requestAnimationFrame(loop);}
@@ -303,7 +314,7 @@ function loop(now){const t=now/1000,L=LOOKS[look],cad=$('cad').checked,fps=cad?L
 /* ---------- load clip ---------- */
 /* ---------- era sound: band limits, wow & flutter, hiss/crackle ---------- */
 let aOut=null,aChain=[],srcN=null,micNode=null,micFor=null;
-const ERA={super8:[180,6500,.0018,.035,0],vhs:[60,9500,.0007,.025,0],koda:[90,11000,.0006,.012,0],silent:[350,3800,.0012,.02,1],glam:[70,12000,.0005,.012,0],faded:[100,9000,.0008,.02,0]};
+const ERA={homemovie:[160,6500,.0016,.03,0],super8:[180,6500,.0018,.035,0],vhs:[60,9500,.0007,.025,0],koda:[90,11000,.0006,.012,0],silent:[350,3800,.0012,.02,1],glam:[70,12000,.0005,.012,0],faded:[100,9000,.0008,.02,0]};
 async function ensureAudio(){if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)();aDest=actx.createMediaStreamDestination();aOut=actx.createGain();aOut.connect(aDest);}await actx.resume();}
 function wire(src,on,monitor){if(srcN){try{srcN.disconnect();}catch(e){}}srcN=src;aChain.forEach(x=>{try{x.disconnect();}catch(e){}});aChain=[];
  try{aOut.disconnect();}catch(e){}aOut.connect(aDest);if(monitor)aOut.connect(actx.destination);
