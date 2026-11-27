@@ -91,7 +91,15 @@ body.live .ov{display:block;position:absolute;inset:0;pointer-events:none;color:
 .review{position:absolute;inset:0;z-index:3;background:#000;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 18px)}
 .review video{width:100%;max-height:70dvh;object-fit:contain;background:#000;border-radius:12px}
 .rbtn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-@media(prefers-reduced-motion:reduce){.sheet,.toast,#shutter i{transition:none}}
+.modes{display:flex;justify-content:center;gap:4px;padding:0 0 10px}
+.modes button{min-height:34px;padding:4px 14px;border-radius:999px;background:transparent;border:0;color:#fffa;font:600 13px/1 Archivo,sans-serif;letter-spacing:.06em}
+.modes button[aria-pressed=true]{color:#ffd23a}
+body.photo #shutter i{background:#fff}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.flash.go{opacity:.85;transition:none}
+.review img{width:100%;max-height:70dvh;object-fit:contain;border-radius:12px}
+.micbad{color:#ff8a95}
+@media(prefers-reduced-motion:reduce){.sheet,.toast,#shutter i,.flash{transition:none}}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.on .dot{animation:none}}
 </style>
@@ -109,14 +117,15 @@ body.live .ov{display:block;position:absolute;inset:0;pointer-events:none;color:
         </div>
         <div class="ov" id="ov">
           <div class="top"><button class="ib" id="xLive" aria-label="Close camera">✕</button><span class="pill rec"><i class="dot"></i><span id="tTime">LIVE</span></span><button class="ib" id="flip2" aria-label="Flip camera">⟲</button></div>
-          <div class="toast" id="toast" aria-live="polite"></div>
+          <div class="toast" id="toast" aria-live="polite"></div><div class="flash" id="flash"></div>
           <div class="bot">
             <div class="ostrip" id="ostrip"></div>
+            <div class="modes" id="modes"><button data-m="video" aria-pressed="true">VIDEO</button><button data-m="photo" aria-pressed="false">PHOTO</button></div>
             <div class="ctl"><button class="pill" id="gear" aria-expanded="false">Settings</button><button id="shutter" aria-label="Record"><i></i></button><button class="pill" id="dateQ" aria-pressed="false">Date</button></div>
           </div>
           <div class="sheet" id="sheet"><div class="sh-top"><b>Settings</b><button class="pill" id="sheetDone">Done</button></div><div id="sheetBody"></div></div>
           <div class="review" id="review" hidden>
-            <video id="rv" playsinline controls loop></video>
+            <video id="rv" playsinline controls loop></video><img id="ri" alt="Your photo" hidden>
             <div class="rbtn"><button class="prime" id="rSave">Save / Share</button><button id="rRetake">Retake</button></div>
             <p class="msg" id="rMsg"></p>
           </div>
@@ -125,8 +134,8 @@ body.live .ov{display:block;position:absolute;inset:0;pointer-events:none;color:
       <div class="shoot quad">
         <button id="live">● Live camera</button>
         <button id="flip" hidden>⟲ Flip camera</button>
-        <label class="btn">Camera app<input type="file" accept="video/*" capture="environment" id="fBack"></label>
-        <label class="btn">Library<input type="file" accept="video/*" id="fLib"></label>
+        <label class="btn">Camera app<input type="file" accept="video/*,image/*" capture="environment" id="fBack"></label>
+        <label class="btn">Library<input type="file" accept="video/*,image/*" id="fLib"></label>
       </div>
       <p class="msg" id="msg">Tap Live camera to film through the look. Until then, the viewfinder runs a demo stage.</p>
     </div>
@@ -158,7 +167,7 @@ body.live .ov{display:block;position:absolute;inset:0;pointer-events:none;color:
       </div>
       <div class="panel out" id="out" hidden>
         <h2>Your take</h2>
-        <video id="res" controls playsinline></video>
+        <video id="res" controls playsinline></video><img id="resImg" alt="Your photo" hidden style="width:100%;border-radius:10px;display:block">
         <div class="shoot">
           <button class="prime" id="save">Save / Share</button>
           <button id="again">Try another look</button>
@@ -182,7 +191,7 @@ const LOOKS=[
 ];
 const $=id=>document.getElementById(id);
 const cv=$('cv'),vid=$('vid'),src=document.createElement('canvas'),sx=src.getContext('2d');
-let isLive=false,facing='environment',recT0=0,look=0,aspect='orig',W=960,H=720,hasVid=false,exporting=false,lastUpd=-1,qt=0,rec=null,discard=false,resBlob=null,resExt='mp4',actx=null,aNode=null,aDest=null,downloads=null;
+let mode='video',img=null,micOK=false,isLive=false,facing='environment',recT0=0,look=0,aspect='orig',W=960,H=720,hasVid=false,exporting=false,lastUpd=-1,qt=0,rec=null,discard=false,resBlob=null,resExt='mp4',actx=null,aNode=null,aDest=null,downloads=null;
 const st={amt:.85,grn:.55,vig:.6};
 
 $('strip').innerHTML=LOOKS.map((l,i)=>`<button class="stock" data-i="${i}" aria-pressed="${i===0}"><span class="sw" style="background:${l.sw}"></span><b>${l.n}</b><small>${l.e}</small></button>`).join('');
@@ -276,7 +285,7 @@ const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
 [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]].forEach(([a,b])=>gl.texParameteri(gl.TEXTURE_2D,a,b));
 const U={};['r','tm','amt','grn','vig','lk','tx'].forEach(k=>U[k]=gl.getUniformLocation(pr,k));
 
-function size(){let a;if(aspect==='orig')a=hasVid&&vid.videoWidth?vid.videoWidth/vid.videoHeight:4/3;else{const[x,y]=aspect.split(':').map(Number);a=x/y;}
+function size(){let a;if(aspect==='orig')a=img?img.naturalWidth/img.naturalHeight:hasVid&&vid.videoWidth?vid.videoWidth/vid.videoHeight:4/3;else{const[x,y]=aspect.split(':').map(Number);a=x/y;}
  const L=1280;if(a>=1){W=L;H=Math.round(L/a);}else{H=L;W=Math.round(L*a);}W-=W%2;H-=H%2;
  cv.width=src.width=W;cv.height=src.height=H;gl.viewport(0,0,W,H);lastUpd=-1;}
 
@@ -292,8 +301,8 @@ function demo(t){const g=sx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#120
  sx.fillRect(-55*s,-385*s+b,110*s,220*s);sx.fillRect(-48*s,-170*s,38*s,170*s);sx.fillRect(10*s,-170*s,38*s,170*s);
  sx.rotate(-.45);sx.beginPath();sx.ellipse(-40*s,-200*s,95*s,62*s,0,0,7);sx.fill();sx.fillRect(40*s,-212*s,230*s,22*s);sx.restore();
  sx.fillRect(cx+160*s,fy-360*s,8*s,360*s);sx.fillRect(cx+130*s,fy-366*s,40*s,12*s);}
-function cover(){const vw=vid.videoWidth,vh=vid.videoHeight,a=W/H,va=vw/vh;let w=vw,h=vh,x=0,y=0;
- if(va>a){w=vh*a;x=(vw-w)/2;}else{h=vw/a;y=(vh-h)/2;}if(isLive&&facing==='user'){sx.save();sx.translate(W,0);sx.scale(-1,1);sx.drawImage(vid,x,y,w,h,0,0,W,H);sx.restore();}else sx.drawImage(vid,x,y,w,h,0,0,W,H);}
+function cover(el){el=el||vid;const vw=el.videoWidth||el.naturalWidth,vh=el.videoHeight||el.naturalHeight,a=W/H,va=vw/vh;let w=vw,h=vh,x=0,y=0;
+ if(va>a){w=vh*a;x=(vw-w)/2;}else{h=vw/a;y=(vh-h)/2;}if(isLive&&facing==='user'){sx.save();sx.translate(W,0);sx.scale(-1,1);sx.drawImage(el,x,y,w,h,0,0,W,H);sx.restore();}else sx.drawImage(el,x,y,w,h,0,0,W,H);}
 function stamp(){const f=Math.round(H*.065);sx.font=`${f}px VT323, monospace`;sx.fillStyle='#fff';sx.shadowColor='#000a';sx.shadowBlur=f*.15;
  const m=f*.6,d=new Date(),mo=d.toLocaleString('en-US',{month:'short'}).toUpperCase();
  const secs=(hasVid?vid.currentTime:performance.now()/1000)+21*3600+41*60,hh=Math.floor(secs/3600)%24,mm=Math.floor(secs/60)%60,ss=Math.floor(secs)%60;
@@ -303,7 +312,7 @@ function stamp(){const f=Math.round(H*.065);sx.font=`${f}px VT323, monospace`;sx
 
 function loop(now){const t=now/1000,L=LOOKS[look],cad=$('cad').checked,fps=cad?L.fps:60;
  if(t-lastUpd>=1/fps-.002||lastUpd<0){lastUpd=t;qt=cad?Math.floor(t*L.fps)/L.fps:t;
-  if(hasVid&&vid.readyState>=2)cover();else if(!hasVid)demo(t);
+  if(img)cover(img);else if(hasVid&&vid.readyState>=2)cover();else if(!hasVid)demo(t);
   if($('stamp').checked)stamp();document.querySelector('.hud').style.visibility=$('stamp').checked?'hidden':'visible';
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);}
  gl.uniform2f(U.r,W,H);gl.uniform1f(U.tm,qt);gl.uniform1f(U.amt,st.amt);gl.uniform1f(U.grn,st.grn);gl.uniform1f(U.vig,st.vig);gl.uniform1f(U.lk,LOOKS[look].s);gl.uniform1i(U.tx,0);
@@ -334,15 +343,17 @@ function wire(src,on,monitor){if(srcN){try{srcN.disconnect();}catch(e){}}srcN=sr
 let url=null,live=null;
 const NOLIVE='The live camera can’t open inside this view. Open Vintage Cam from its own link in Safari, or use Camera app / Library.';
 const gum=aud=>navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},audio:aud?{echoCancellation:false,noiseSuppression:false,autoGainControl:false}:false});
+function idle(){if(!exporting)$('tTime').innerHTML=mode==='photo'?'PHOTO':(micOK?'LIVE · MIC':'LIVE · <span class="micbad">NO MIC</span>');}
 function stopLive(){if(live){live.getTracks().forEach(t=>t.stop());live=null;}isLive=false;$('flip').hidden=true;}
 async function startLive(){if(exporting)return;const m=$('msg');m.textContent='Opening camera…';
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){m.textContent=NOLIVE;return;}
- stopLive();
+ stopLive();img=null;
  try{live=await gum(true);}catch(e){try{live=await gum(false);}catch(e2){m.textContent=e2&&e2.name==='NotAllowedError'&&!/frame|sandbox|policy/i.test(e2.message||'')?'Camera access is blocked. Allow Camera and Microphone for this site (Settings › Apps › Safari), then tap Live camera again.':NOLIVE;return;}}
  if(url){URL.revokeObjectURL(url);url=null;}vid.removeAttribute('src');vid.onerror=null;vid.srcObject=live;vid.muted=true;vid.loop=false;isLive=true;
  vid.onloadedmetadata=()=>{hasVid=true;size();};await vid.play().catch(()=>{});if(vid.videoWidth){hasVid=true;size();}
  $('flip').hidden=false;enterFull();$('dev').disabled=false;$('dev').textContent='● Record';$('hudR').textContent='LIVE';
- m.textContent=live.getAudioTracks().length?'Live. Pick a stock and hit Record — your mic is on.':'Live, but without mic access — recordings will be silent.';}
+ micOK=live.getAudioTracks().some(t=>t.readyState==='live');idle();if(!micOK)setTimeout(()=>toast({n:'No mic',e:'Allow Microphone: Settings › Apps › Safari'}),1300);
+ m.textContent=micOK?'Live. Pick a stock and hit Record — your mic is on.':'Live, but without mic access — recordings will be silent.';}
 $('live').addEventListener('click',startLive);
 /* ---------- full-screen mode ---------- */
 const dialHome=$('dial').parentNode,dialNext=$('devP');
@@ -371,6 +382,10 @@ vid.addEventListener('resize',()=>{if(!exporting&&hasVid)size();});
 
 /* ---------- load clip ---------- */
 function load(e){const f=e.target.files[0];if(!f||exporting)return;stopLive();vid.srcObject=null;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);
+ if(/^image\//.test(f.type)||/\.(jpe?g|png|heic|webp)$/i.test(f.name)){vid.pause();vid.removeAttribute('src');hasVid=false;const im=new Image();
+  im.onload=()=>{img=im;size();$('dev').disabled=false;$('dev').textContent='● Save photo';$('hudR').textContent='PHOTO';$('msg').textContent='Photo loaded. Pick a stock and hit Save photo.';};
+  im.onerror=()=>{$('msg').textContent='That photo format would not open here. Try a JPEG or PNG.';};im.src=url;e.target.value='';return;}
+ img=null;
  vid.src=url;vid.muted=true;vid.loop=true;$('msg').textContent='Loading clip…';$('dev').textContent='● Develop video';
  vid.onloadedmetadata=()=>{hasVid=true;size();vid.play().catch(()=>{});$('dev').disabled=false;$('hudR').textContent=fmt(vid.duration);
   $('msg').textContent=`Clip loaded — ${fmt(vid.duration)}. Pick a stock and hit Develop.`;};
@@ -382,7 +397,7 @@ const fmt=s=>isFinite(s)?`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStar
 function pickMime(){const c=[['video/mp4;codecs=avc1.42E01E,mp4a.40.2','mp4'],['video/mp4','mp4'],['video/webm;codecs=vp9,opus','webm'],['video/webm;codecs=vp8,opus','webm'],['video/webm','webm']];
  for(const[m,x]of c)if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return[m,x];return[null,null];}
 function lock(on){exporting=on;$('vf').classList.toggle('on',on);$('hudL').textContent=on?'REC':'STBY';
- if(isLive){$('dev').hidden=false;$('cancel').hidden=true;$('dev').textContent=on?'■ Stop':'● Record';if(!on)$('hudR').textContent='LIVE';}
+ if(isLive){$('dev').hidden=false;$('cancel').hidden=true;$('dev').textContent=on?'■ Stop':'● Record';if(!on){$('hudR').textContent='LIVE';idle();}}
  else{$('dev').hidden=on;$('cancel').hidden=!on;}
  for(const b of document.querySelectorAll('.shoot input,#asp button,#era,#live,#flip'))b.disabled=on;if(!on)$('bar').style.width='0';}
 function startRec(stream,mime,ext,noise,liveMode){resExt=ext;discard=false;const chunks=[];
@@ -393,15 +408,17 @@ function startRec(stream,mime,ext,noise,liveMode){resExt=ext;discard=false;const
   if(discard){$('devMsg').textContent='Cancelled.';return;}
   resBlob=new Blob(chunks,{type:mime.split(';')[0]});const r=$('res');if(r.src)URL.revokeObjectURL(r.src);r.src=URL.createObjectURL(resBlob);
   const info=`${(resBlob.size/1048576).toFixed(1)} MB · ${ext.toUpperCase()}`;
-  if(liveMode&&document.body.classList.contains('live')){const v=$('rv');if(v.src)URL.revokeObjectURL(v.src);v.src=URL.createObjectURL(resBlob);sheet(false);$('review').hidden=false;$('rMsg').textContent=info;v.play().catch(()=>{});return;}
+  showVideoReview();if(liveMode&&document.body.classList.contains('live')){const v=$('rv');if(v.src)URL.revokeObjectURL(v.src);v.src=URL.createObjectURL(resBlob);sheet(false);$('review').hidden=false;$('rMsg').textContent=info;v.play().catch(()=>{});return;}
   $('out').hidden=false;$('saveMsg').textContent=info;$('devMsg').textContent='Got it. Watch your take below.';
   $('out').scrollIntoView({behavior:'smooth',block:'start'});};
  lock(true);rec.start(250);}
 async function recordLive(){const[mime,ext]=pickMime();if(!mime||!cv.captureStream){$('devMsg').textContent='This browser can’t record from the page. Update iOS / Safari and try again.';return;}
  const stream=cv.captureStream(30);let noise=[];
- if(live.getAudioTracks().length){try{await ensureAudio();if(micFor!==live){micNode=actx.createMediaStreamSource(live);micFor=live;}
-  noise=wire(micNode,$('era').checked,false);aDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));}
-  catch(e){console.warn(e);live.getAudioTracks().forEach(t=>stream.addTrack(t));}}
+ const mic=live.getAudioTracks().filter(t=>t.readyState==='live');let routed=false;
+ if(mic.length&&$('era').checked){try{await ensureAudio();if(actx.state==='running'){if(micFor!==live){micNode=actx.createMediaStreamSource(live);micFor=live;}
+  noise=wire(micNode,true,false);aDest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));routed=true;}}catch(e){console.warn(e);}}
+ if(mic.length&&!routed)mic.forEach(t=>stream.addTrack(t));
+ if(!mic.length)toast({n:'No mic',e:'This take will be silent'});
  recT0=performance.now();$('devMsg').textContent='Rolling…';startRec(stream,mime,ext,noise,true);}
 async function developFile(){if(!hasVid)return;const[mime,ext]=pickMime();
  if(!mime||!cv.captureStream){$('devMsg').textContent='This browser can’t record video from the page. Try Safari or Chrome on a recent phone.';return;}
@@ -411,8 +428,17 @@ async function developFile(){if(!hasVid)return;const[mime,ext]=pickMime();
  await new Promise(res=>{vid.onseeked=()=>{vid.onseeked=null;res();};vid.currentTime=0;});
  startRec(stream,mime,ext,noise,false);vid.onended=()=>{if(rec&&rec.state!=='inactive')rec.stop();};
  try{await vid.play();}catch(e){vid.muted=true;await vid.play().catch(()=>{});}}
-$('dev').addEventListener('click',()=>{if(isLive){if(exporting){if(rec&&rec.state!=='inactive')rec.stop();}else recordLive();}else if(!exporting)developFile();});
-$('shutter').addEventListener('click',()=>{sheet(false);$('dev').click();});
+function showPhoto(b,inLive){resBlob=b;resExt='jpg';const u=URL.createObjectURL(b),info=`${(b.size/1048576).toFixed(1)} MB · JPG`;
+ if(inLive){const v=$('rv'),i=$('ri');v.pause();v.hidden=true;if(i.src)URL.revokeObjectURL(i.src);i.src=u;i.hidden=false;sheet(false);$('review').hidden=false;$('rMsg').textContent=info;return;}
+ const r=$('res'),i=$('resImg');r.hidden=true;r.pause();if(i.src)URL.revokeObjectURL(i.src);i.src=u;i.hidden=false;$('out').hidden=false;$('saveMsg').textContent=info;$('devMsg').textContent='Developed. Your photo is below.';$('out').scrollIntoView({behavior:'smooth',block:'start'});}
+function snap(inLive){const f=$('flash');f.classList.add('go');requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.remove('go')));
+ cv.toBlob(b=>{if(b)showPhoto(b,inLive);},'image/jpeg',.93);}
+function showVideoReview(){$('ri').hidden=true;$('rv').hidden=false;$('resImg').hidden=true;$('res').hidden=false;}
+function setMode(m){if(exporting)return;mode=m;document.body.classList.toggle('photo',m==='photo');for(const b of $('modes').children)b.setAttribute('aria-pressed',b.dataset.m===m);
+ $('shutter').setAttribute('aria-label',m==='photo'?'Take photo':'Record');idle();}
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m);});
+$('dev').addEventListener('click',()=>{if(img&&!isLive){snap(false);return;}if(isLive){if(exporting){if(rec&&rec.state!=='inactive')rec.stop();}else recordLive();}else if(!exporting)developFile();});
+$('shutter').addEventListener('click',()=>{sheet(false);if(isLive&&mode==='photo'&&!exporting){snap(true);return;}$('dev').click();});
 $('rRetake').addEventListener('click',()=>{const v=$('rv');v.pause();$('review').hidden=true;});
 $('cancel').addEventListener('click',()=>{discard=true;vid.pause();if(rec&&rec.state!=='inactive')rec.stop();});
 $('again').addEventListener('click',()=>{$('out').hidden=true;window.scrollTo({top:0,behavior:'smooth'});});
